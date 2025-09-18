@@ -1,20 +1,94 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import MDEditor from "@uiw/react-md-editor";
 
-const AddPostForm = ({ onClose }: { onClose?: () => void }) => {
-  const [title, setTitle] = useState("");
-  const [image, setImage] = useState("");
-  const [content, setContent] = useState<string | undefined>("");
+type Post = {
+  id: number;
+  title: string;
+  image: string;
+  content: string;
+  date: string;
+  status: boolean;
+};
+
+interface AddOrEditPostFormProps {
+  onClose?: () => void;
+  onSuccess?: () => void;
+  post?: Post | null;
+}
+
+const AddOrEditPostForm = ({ onClose, onSuccess, post }: AddOrEditPostFormProps) => {
+  const [title, setTitle] = useState(post?.title || "");
+  const [image, setImage] = useState(post?.image || "");
+  const [content, setContent] = useState<string | undefined>(post?.content || "");
+  const [error, setError] = useState("");
+  const [showErrorModal, setShowErrorModal] = useState(false);
+  const [showResetModal, setShowResetModal] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const isEdit = !!post;
+
+  // Lấy danh sách bài viết để kiểm tra trùng tên
+  const [allPosts, setAllPosts] = useState<Post[]>([]);
+  useEffect(() => {
+    fetch("http://localhost:3000/list-post")
+      .then((res) => res.json())
+      .then((data) => setAllPosts(data));
+  }, [showErrorModal, showResetModal]);
 
   const handleReset = () => {
-    setTitle("");
-    setImage("");
-    setContent("");
+    setShowResetModal(true);
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const confirmReset = () => {
+    setTitle(post?.title || "");
+    setImage(post?.image || "");
+    setContent(post?.content || "");
+    setShowResetModal(false);
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    // Xử lý submit ở đây
+    // Validate
+    if (!title.trim() || !image.trim() || !content?.trim()) {
+      setError("Vui lòng nhập đầy đủ thông tin!");
+      setShowErrorModal(true);
+      return;
+    }
+    if (
+      allPosts.some(
+        (p) =>
+          p.title.trim().toLowerCase() === title.trim().toLowerCase() &&
+          (!isEdit || p.id !== post?.id)
+      )
+    ) {
+      setError("Tên bài viết đã tồn tại!");
+      setShowErrorModal(true);
+      return;
+    }
+    setLoading(true);
+    if (isEdit && post) {
+      // Gọi API cập nhật bài viết
+      await fetch(`http://localhost:3000/list-post/${post.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ title, image, content }),
+      });
+    } else {
+      // Gọi API thêm bài viết
+      const newPost = {
+        title,
+        image,
+        content,
+        date: new Date().toLocaleDateString("vi-VN"),
+        status: true,
+      };
+      await fetch("http://localhost:3000/list-post", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(newPost),
+      });
+    }
+    setLoading(false);
+    if (onSuccess) onSuccess();
   };
 
   return (
@@ -47,7 +121,7 @@ const AddPostForm = ({ onClose }: { onClose?: () => void }) => {
         &times;
       </button>
       <h2 style={{ fontSize: 32, fontWeight: 700, marginBottom: 28 }}>
-        Thêm mới bài viết
+        {isEdit ? "Cập nhật bài viết" : "Thêm mới bài viết"}
       </h2>
       <form onSubmit={handleSubmit}>
         <div style={{ marginBottom: 18 }}>
@@ -66,7 +140,6 @@ const AddPostForm = ({ onClose }: { onClose?: () => void }) => {
               fontSize: 16,
             }}
             placeholder=""
-            required
           />
         </div>
         <div style={{ marginBottom: 18 }}>
@@ -126,6 +199,7 @@ const AddPostForm = ({ onClose }: { onClose?: () => void }) => {
           </button>
           <button
             type="submit"
+            disabled={loading}
             style={{
               background: "#1677ff",
               color: "#fff",
@@ -134,15 +208,124 @@ const AddPostForm = ({ onClose }: { onClose?: () => void }) => {
               padding: "10px 24px",
               fontWeight: 500,
               fontSize: 16,
-              cursor: "pointer",
+              cursor: loading ? "not-allowed" : "pointer",
+              opacity: loading ? 0.7 : 1,
             }}
           >
-            Xuất bản
+            {loading ? "Đang lưu..." : "Xuất bản"}
           </button>
         </div>
       </form>
+      {/* Modal xác nhận làm mới */}
+      {showResetModal && (
+        <div
+          style={{
+            position: "fixed",
+            inset: 0,
+            background: "rgba(0,0,0,0.15)",
+            zIndex: 100,
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+          }}
+        >
+          <div
+            style={{
+              background: "#fff",
+              borderRadius: 8,
+              minWidth: 340,
+              minHeight: 160,
+              boxShadow: "0 2px 8px rgba(0,0,0,0.18)",
+              textAlign: "center",
+              position: "relative",
+              border: "1px solid #e0e0e0",
+              padding: 32,
+            }}
+          >
+            <h3 style={{ fontSize: 20, fontWeight: 700, marginBottom: 18 }}>Xác nhận</h3>
+            <div style={{ marginBottom: 24 }}>
+              Bạn có chắc chắn muốn xóa hết giá trị trong form?
+            </div>
+            <div style={{ display: "flex", justifyContent: "center", gap: 16 }}>
+              <button
+                style={{
+                  padding: "8px 24px",
+                  borderRadius: 6,
+                  border: "1px solid #ccc",
+                  background: "#fff",
+                  fontWeight: 500,
+                  cursor: "pointer",
+                }}
+                onClick={() => setShowResetModal(false)}
+              >
+                Hủy
+              </button>
+              <button
+                style={{
+                  padding: "8px 24px",
+                  borderRadius: 6,
+                  border: "none",
+                  background: "#1677ff",
+                  color: "#fff",
+                  fontWeight: 500,
+                  cursor: "pointer",
+                }}
+                onClick={confirmReset}
+              >
+                Xác nhận
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal cảnh báo lỗi */}
+      {showErrorModal && (
+        <div
+          style={{
+            position: "fixed",
+            inset: 0,
+            background: "rgba(0,0,0,0.15)",
+            zIndex: 100,
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+          }}
+        >
+          <div
+            style={{
+              background: "#fff",
+              borderRadius: 8,
+              minWidth: 340,
+              minHeight: 140,
+              boxShadow: "0 2px 8px rgba(0,0,0,0.18)",
+              textAlign: "center",
+              position: "relative",
+              border: "1px solid #e0e0e0",
+              padding: 32,
+            }}
+          >
+            <h3 style={{ fontSize: 20, fontWeight: 700, marginBottom: 18, color: "#ff4d4f" }}>Cảnh báo</h3>
+            <div style={{ marginBottom: 24, color: "#ff4d4f" }}>{error}</div>
+            <button
+              style={{
+                padding: "8px 24px",
+                borderRadius: 6,
+                border: "none",
+                background: "#1677ff",
+                color: "#fff",
+                fontWeight: 500,
+                cursor: "pointer",
+              }}
+              onClick={() => setShowErrorModal(false)}
+            >
+              Đóng
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 };
 
-export default AddPostForm;
+export default AddOrEditPostForm;
