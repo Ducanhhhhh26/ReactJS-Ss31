@@ -1,0 +1,15 @@
+import { createBrowserRouter } from "react-router-dom";
+import NotFound from "../pages/NotFound";
+import Layout from "../components/Layout";
+const router = createBrowserRouter([
+  {
+    path: "/list-post",
+    element: <Layout />,
+  },
+  {
+    path: "*",
+    element: <NotFound />,
+  },
+]);
+
+export default router;
